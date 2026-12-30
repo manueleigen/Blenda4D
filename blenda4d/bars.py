@@ -1075,8 +1075,8 @@ def _nav_at(context, event):
         if r.type == "HEADER" and not quad:                  # the tab row
             return None
         pr = context.preferences.system
-        unit = 20 * pr.ui_scale * pr.pixel_size
-        k = int((r.x + r.width - x - 8 * pr.ui_scale * pr.pixel_size) // unit)
+        unit = round(18 * pr.ui_scale) + 2 * pr.pixel_size       # a button's size; ui_scale has the pixel size in it
+        k = int((r.x + r.width - x - 8 * pr.ui_scale) // unit)
         return {3: "PAN", 2: "ZOOM", 1: "ORBIT"}.get(k)
     return None
 
@@ -1101,6 +1101,8 @@ class BLENDA4D_OT_view_nav(bpy.types.Operator):
             return {"RUNNING_MODAL"}
         op = {"PAN": bpy.ops.view3d.move, "ORBIT": bpy.ops.view3d.rotate}[how]
         with context.temp_override(area=area, region=region, space_data=area.spaces.active):
+            if not op.poll():                            # a side view of the four stays flat: Rotate does nothing there
+                return {"CANCELLED"}
             op("INVOKE_DEFAULT")
         return {"FINISHED"}
 
