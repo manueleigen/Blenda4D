@@ -333,7 +333,10 @@ if PART in ("", "LIT"):
 if PART in ("", "KEYS"):
     PLAN += keys()
 if PART in ("", "SCROLL"):
-    PLAN += scroll("WHEELUPMOUSE", "ZOOM") + scroll("TRACKPADPAN", "ZOOM", ctrl=True) + scroll("TRACKPADZOOM", "ZOOM", 0, 9)
+    PLAN += scroll("WHEELUPMOUSE", "PAN", way="UP") + scroll("WHEELDOWNMOUSE", "PAN", way="DOWN")
+    PLAN += scroll("WHEELUPMOUSE", "PAN", way="LEFT", shift=True) + scroll("WHEELRIGHTMOUSE", "PAN", way="RIGHT", shift=True)
+    PLAN += scroll("WHEELUPMOUSE", "ZOOM", ctrl=True)
+    PLAN += scroll("TRACKPADPAN", "PAN", 6, 9) + scroll("TRACKPADZOOM", "ZOOM", 0, 9)
 if PART in ("", "AROUND"):
     PLAN += around("NONE") + around("OBJECT") + around("LAST") + around("EDIT")
 PLAN += [watch, four] + W + [corner("TOP"), lambda: check("the Top view is locked", view().spaces.active.region_3d.lock_rotation)]

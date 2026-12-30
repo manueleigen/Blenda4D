@@ -21,7 +21,7 @@ _state = {"hover": None, "active": None,              # (area pointer, name)
 _last = [None]                                        # what Orbit Around Selection turned about last
 PRESSES = (("LEFTMOUSE", True), ("MIDDLEMOUSE", True), ("RIGHTMOUSE", True), ("ONE", False), ("TWO", False), ("THREE", False))
 ZOOMING = ({"ctrl": True}, {"oskey": True})           # scrolling that zooms shows the plus, scrolling that moves does not
-SCROLLS = (("TRACKPADZOOM", ({},)), ("TRACKPADPAN", ZOOMING), ("WHEELINMOUSE", ({},)), ("WHEELOUTMOUSE", ({},)))
+SCROLLS = (("TRACKPADZOOM", ({},)), ("TRACKPADPAN", ZOOMING), ("WHEELINMOUSE", ZOOMING), ("WHEELOUTMOUSE", ZOOMING))
 STAY = 0.35                                           # seconds: a scroll is many short steps with no end of its own
 _handles, _keymaps = [], []                           # PRESSES: (key, with Alt) that begin moving the view
 
