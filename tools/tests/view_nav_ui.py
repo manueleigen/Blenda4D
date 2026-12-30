@@ -1,5 +1,6 @@
 # UI run of the viewport's Move, Zoom and Rotate icons (bars.BLENDA4D_OT_view_nav): press on each icon and drag; the view
-# must pan, zoom or orbit. B4D_STYLE=MODERN runs it in the Modern style (its header icons must sit in the same slots).
+# must pan, zoom or orbit. Then in four views: the Top view pans and zooms, and its Rotate icon does nothing (side views
+# stay flat), while the Perspective view still orbits. B4D_STYLE=MODERN runs it in the Modern style (its header icons must sit in the same slots).
 #   BLENDER_USER_CONFIG=<scratch> B4D_OUT=<scratch> Blender --factory-startup --enable-event-simulate --window-geometry 100 60 1700 1000 \
 #       --python tools/tests/view_nav_ui.py
 # Prints "B4D NAV ok ..." per check and "B4D NAV FAIL ..." for every check that does not hold; "B4D NAV slots" gives the row and
@@ -26,7 +27,9 @@ def check(name, ok):
 
 
 def view():
-    from blenda4d import build
+    from blenda4d import build, quadview
+    if _k.get("corner"):                                  # one of the four views
+        return next(a for a in quadview.views(win().screen) if quadview.corner_of(a, win().screen) == _k["corner"])
     return build.biggest_view(win().screen)
 
 
@@ -38,9 +41,24 @@ def row():
 
 
 def slot(k):
-    r, pr = row(), bpy.context.preferences.system
-    unit, pad = 20 * pr.ui_scale * pr.pixel_size, 8 * pr.ui_scale * pr.pixel_size
-    return int(r.x + r.width - pad - (k + 0.5) * unit), int(r.y + r.height // 2)
+    """The middle of an icon as it is drawn, read from a picture of the window: k counts from the right, 0 is the
+    four-views button. Not worked out from the interface scale, which is what the operator does and could get wrong."""
+    import numpy as np
+    r, scale = row(), bpy.context.preferences.system.ui_scale
+    path = os.path.join(OUT, "nav_icons.png")
+    with bpy.context.temp_override(window=win()):
+        bpy.ops.wm.redraw_timer(type="DRAW_WIN_SWAP", iterations=2)
+        bpy.ops.screen.screenshot(filepath=path)
+    img = bpy.data.images.load(path)
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    bpy.data.images.remove(img)
+    x0 = r.x + r.width - int(110 * scale)
+    strip = px.reshape(h, w, 4)[r.y + int(4 * scale):r.y + r.height - int(4 * scale), x0:r.x + r.width - int(4 * scale), :3].mean(axis=2)
+    lit = np.flatnonzero((np.abs(strip - np.median(strip)) > 0.15).any(axis=0))
+    icons = np.split(lit, np.flatnonzero(np.diff(lit) > 3 * scale) + 1)      # columns with something in them, icon by icon
+    return int(x0 + (icons[-1 - k][0] + icons[-1 - k][-1]) // 2), int(r.y + r.height // 2)
 
 
 def state():
@@ -71,6 +89,36 @@ def changed(what):
     return go
 
 
+def stays():
+    check("ORBIT drag leaves a side view as it is", _k["before"] == state())
+    check(f"...without an error {_k['errors']}", not _k["errors"])
+
+
+def watch():
+    """Keep what the icons' operator raises: Blender only prints it."""
+    from blenda4d import bars
+    cls, _k["errors"] = bars.BLENDA4D_OT_view_nav, []
+    invoke = cls.invoke
+
+    def watched(self, context, event):
+        try:
+            return invoke(self, context, event)
+        except Exception as ex:
+            _k["errors"].append(str(ex).strip())
+            raise
+    cls.invoke = watched
+
+
+def four():
+    a = view()
+    with bpy.context.temp_override(window=win(), screen=win().screen, area=a, region=next(r for r in a.regions if r.type == "WINDOW")):
+        bpy.ops.blenda4d.quad_view()
+
+
+def corner(name):
+    return lambda: _k.update(corner=name)
+
+
 def mark():
     """The header's right end, with a mark under each slot."""
     with bpy.context.temp_override(window=win()):
@@ -89,4 +137,8 @@ W = [lambda: None] * 8
 PLAN += [style] + W + [mark]
 for k, what in ((3, "PAN"), (2, "ZOOM"), (1, "ORBIT")):
     PLAN += [drag(k)] + W[:4] + [changed(what)]
+PLAN += [watch, four] + W + [corner("TOP"), lambda: check("the Top view is locked", view().spaces.active.region_3d.lock_rotation)]
+for k, what in ((3, "PAN"), (2, "ZOOM")):
+    PLAN += [drag(k)] + W[:4] + [changed(what)]
+PLAN += [drag(1)] + W[:4] + [stays, corner("PERSP"), drag(1)] + W[:4] + [changed("ORBIT")]
 PLAN += [lambda: open(os.path.join(OUT, "nav_done.txt"), "w").write("ok"), lambda: bpy.ops.wm.quit_blender()]
