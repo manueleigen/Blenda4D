@@ -295,6 +295,36 @@ def around(mode):
         lambda: picture(n), turned, key("THREE", "RELEASE", 14)] + W[:2] + [end]
 
 
+def too_many():
+    """With more selected than can be gone through within a frame there is no plus, and none at an older point after that."""
+    from blenda4d import navicons
+    ob, r = bpy.data.objects["Points"], next(r for r in view().regions if r.type == "WINDOW")
+    limits = navicons.MOST_OBJECTS, navicons.MOST_POINTS
+
+    def middle():
+        navicons._state["pivot"] = None
+        return navicons.centre(bpy.context, "VIEW3D_OT_rotate")
+
+    bpy.context.preferences.inputs.use_rotate_around_active = True
+    with bpy.context.temp_override(window=win(), area=view(), region=r):
+        bpy.context.view_layer.objects.active = ob
+        for mode in ("OBJECT", "EDIT"):
+            bpy.ops.object.mode_set(mode=mode)
+            everything = bpy.ops.object.select_all if mode == "OBJECT" else bpy.ops.mesh.select_all
+            everything(action="SELECT")
+            navicons.MOST_OBJECTS, navicons.MOST_POINTS = 0, 7       # the mesh has 8 points
+            check(f"too many selected, {mode}: no plus", middle() is None)
+            everything(action="DESELECT")
+            check(f"too many selected, {mode}: none at an older point either", middle() is None)
+            navicons.MOST_OBJECTS, navicons.MOST_POINTS = limits
+            everything(action="SELECT")
+            check(f"few enough selected, {mode}: the plus is back", middle() is not None)
+            everything(action="DESELECT")
+            check(f"nothing selected, {mode}: the plus is at the last point", middle() is not None)
+        bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.context.preferences.inputs.use_rotate_around_active = False
+
+
 def states(tag):
     """Which icon is lit under the pointer and in use."""
     out = []
@@ -338,7 +368,7 @@ if PART in ("", "SCROLL"):
     PLAN += scroll("WHEELUPMOUSE", "ZOOM", ctrl=True)
     PLAN += scroll("TRACKPADPAN", "PAN", 6, 9) + scroll("TRACKPADZOOM", "ZOOM", 0, 9)
 if PART in ("", "AROUND"):
-    PLAN += around("NONE") + around("OBJECT") + around("LAST") + around("EDIT")
+    PLAN += around("NONE") + around("OBJECT") + around("LAST") + around("EDIT") + [too_many] + W[:2]
 PLAN += [watch, four] + W + [corner("TOP"), lambda: check("the Top view is locked", view().spaces.active.region_3d.lock_rotation)]
 if PART in ("", "DRAG"):
     for k, what in ((3, "PAN"), (2, "ZOOM")):
