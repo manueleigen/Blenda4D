@@ -18,7 +18,8 @@ _state = {"hover": None, "active": None,              # (area pointer, name)
           "over": None, "plus": None,                 # area pointers: under the pointer; showing the plus
           "scroll": 0.0,                              # until when the plus stays after a scroll
           "pivot": None}                              # (the selection's middle or None,) for this drag
-_last = [None]                                        # what Orbit Around Selection turned about last
+_last = [None]                                        # what Orbit Around Selection turned about last; False: not known
+MOST_OBJECTS, MOST_POINTS = 5000, 50000               # selected objects, a mesh's points: finding their middle takes a frame
 PRESSES = (("LEFTMOUSE", True), ("MIDDLEMOUSE", True), ("RIGHTMOUSE", True), ("ONE", False), ("TWO", False), ("THREE", False))
 ZOOMING = ({"ctrl": True}, {"oskey": True})           # scrolling that zooms shows the plus, scrolling that moves does not
 SCROLLS = (("TRACKPADZOOM", ({},)), ("TRACKPADPAN", ZOOMING), ("WHEELINMOUSE", ({},)), ("WHEELOUTMOUSE", ({},)))
@@ -196,21 +197,30 @@ def centre(context, how):
 def _selection_middle(context):
     """What Orbit Around Selection turns about: the middle of the selected objects' boxes, or of the selected points.
     With nothing selected Blender keeps the last such point, and before there was one it turns about the view's middle.
-    None in modes where it is not worked out here."""
+    None in modes where it is not worked out here, and with so much to go through that the drag would begin late."""
     from mathutils import Vector
     if context.mode == "OBJECT":
+        chosen = context.selected_objects
+        if len(chosen) > MOST_OBJECTS:
+            _last[0] = False
+            return None
         graph = context.evaluated_depsgraph_get()
         points = []
-        for ob in (o.evaluated_get(graph) for o in context.selected_objects):
+        for ob in (o.evaluated_get(graph) for o in chosen):
             points.append(ob.matrix_world @ (sum((Vector(c) for c in ob.bound_box), Vector()) / 8))
     elif context.mode == "EDIT_MESH":
         import bmesh
-        points = [ob.matrix_world @ v.co for ob in context.objects_in_mode_unique_data
-                  for v in bmesh.from_edit_mesh(ob.data).verts if v.select]
+        meshes = [(ob, bmesh.from_edit_mesh(ob.data).verts) for ob in context.objects_in_mode_unique_data if ob.data.total_vert_sel]
+        if sum(len(verts) for _ob, verts in meshes) > MOST_POINTS:
+            _last[0] = False
+            return None
+        points = [ob.matrix_world @ v.co for ob, verts in meshes for v in verts if v.select]
     else:
         return None
     if points:
         _last[0] = tuple(sum(points, Vector()) / len(points))
+    if _last[0] is False:                             # nothing selected now, and the last point was not worked out
+        return None
     return Vector(_last[0]) if _last[0] else context.area.spaces.active.region_3d.view_location.copy()
 
 
